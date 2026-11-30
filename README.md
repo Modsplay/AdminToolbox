@@ -1,0 +1,175 @@
+# AdminToolbox
+
+A keyboard-driven PowerShell toolbox for everyday Windows and Active Directory admin work: users, groups, permissions, local accounts, mapped drives, sessions and system checks, all from one menu. Keep it in one central repo, start it on any machine with a one-liner, and it deletes itself from that machine when you quit.
+
+```
+ AdminToolbox 1.0.0 | CONTOSO\jdoe (elevated) | Target: PC042 | AD: contoso.com
+ User: asmith
+   Anna Smith  <asmith>  asmith@contoso.com
+   Title: Accountant   Dept: Finance   Office: HQ   Mgr: Bob Jones
+   Status: Enabled, LOCKED OUT   Bad pwd count: 5
+   Last logon: 2026-11-29 08:12   Pwd set: 2026-10-02 09:40   Pwd expires: 2026-12-31 09:40
+  (type to filter)
+ > Unlock account
+   Reset password
+   Group memberships (direct)
+   ...
+```
+
+## The one-liner
+
+**From GitHub or an internal web server.** Paste this into any PowerShell window:
+
+```powershell
+& ([scriptblock]::Create((irm 'https://raw.githubusercontent.com/YOURORG/AdminToolbox/main/Launch.ps1')))
+```
+
+**From a file share:**
+
+```powershell
+& '\\fs01\it$\AdminToolbox\Launch.ps1'
+```
+
+Both forms accept options:
+
+```powershell
+& ([scriptblock]::Create((irm '<url>/Launch.ps1'))) -Target PC042 -ADServer DC01
+```
+
+| Option | What it does |
+|---|---|
+| `-Target PC042` | Run the local-account, network and system tools against a remote PC over WinRM |
+| `-ADServer DC01` | Send all AD work to one DC |
+| `-SimpleMenus` | Use numbered menus (for consoles without arrow-key support) |
+| `-SkipAD` | Don't load the AD module |
+| `-Source Zip\|Git\|Share` | Force a download method (default: share if run from one, otherwise zip) |
+| `-Token <pat>` | GitHub token for a **private** repo (used for the zip download only) |
+| `-RequireSignature` | Refuse to run unless every script has a valid Authenticode signature |
+| `-KeepHistory` | Leave your PSReadLine history alone |
+| `-Keep` | Debug: don't delete the temp folder |
+
+### What "no trace" covers
+
+| Removed on quit | How |
+|---|---|
+| Toolbox files | Copied to `%TEMP%\AdminToolbox-xxxxxxxx`, deleted on exit |
+| Leftovers from a window closed with the X button | Swept the next time you launch (a lock file prevents deleting another running session) |
+| Exported CSVs | You're asked to move them to `CentralExportPath` or another path first; otherwise they're deleted |
+| Passwords copied to the clipboard | Clipboard is cleared if the toolbox used it |
+| Execution policy | Only set for the current process |
+| The launch command in your history | Lines matching `AdminToolbox` or `Launch.ps1` are removed from the PSReadLine history file |
+| Credentials you enter | Kept in memory only |
+
+**What stays, by design:** Windows event logs (PowerShell script block logging, process creation, WinRM) and AD/DC audit events for the changes you make. The toolbox doesn't touch those. Its own change log goes **only** to `Logging.CentralPath` on a share, if you set one, so there's an audit trail off the box.
+
+## Setup
+
+1. Put this folder in a repo (GitHub, Azure DevOps or GitLab) or on a share that only admins can **write** to. Anyone who can change these files can run code as whoever launches the toolbox. Treat write access like Domain Admin.
+2. Edit `Launch.ps1` and set `$ZipUrl` / `$RepoUrl` to your repo.
+3. Edit `config/toolbox.config.psd1`. Common settings:
+   - `NewUser.DefaultOU`, `SamFormat`, `EmailFormat`, `HomeDirectory`, `DefaultGroups`
+   - `Offboard.DisabledOU`
+   - `Logging.CentralPath` and `CentralExportPath` (shares)
+   - `AD.ProxyServer`: a DC whose AD cmdlets are used when RSAT isn't installed on the box you're on
+4. **Private GitHub repo:** create a fine-grained, read-only token and run:
+   ```powershell
+   $t = Read-Host 'token'; & ([scriptblock]::Create((irm -Headers @{Authorization="token $t"} 'https://raw.githubusercontent.com/YOURORG/AdminToolbox/main/Launch.ps1'))) -Token $t
+   ```
+   An internal share or an internal web server is simpler if you don't want tokens involved.
+5. Optional: sign the scripts with your code-signing cert and launch with `-RequireSignature`.
+
+## Requirements
+
+- Windows PowerShell 5.1 or PowerShell 7+.
+- AD tools need RSAT on the machine you're on, **or** `AD.ProxyServer` set to a DC (WinRM enabled).
+- Remote targets need WinRM (`Enable-PSRemoting`) and admin rights on the target.
+- Finding a lockout source needs permission to read the PDC's Security log.
+
+## Keys
+
+| Key | Action |
+|---|---|
+| Up/Down, PgUp/PgDn, Home/End | Move |
+| Type letters | Filter the list live |
+| Enter | Select |
+| Esc | Clear filter, then go back |
+| Space / Ctrl+A | Check one item / check or uncheck all (multi-select lists) |
+| `!` at any text prompt | Cancel the current action |
+| In result views: C / E / Left-Right | Copy as a tab-separated table (pastes into Excel/Teams) / export CSV / scroll sideways |
+
+In an `Enter-PSSession` or ISE window, menus automatically switch to numbered mode. For full arrow-key menus, RDP in and run it there, or use `-Target` from your own PC.
+
+## What's in it
+
+**AD Users**
+- **Find user** opens a page for that user. From there you can unlock the account, reset the password (random or typed), view direct and nested groups, add or remove groups, copy or compare groups with another user, edit attributes, disable/offboard, enable, set an expiry date, move OU, find the lockout source, or clone the user.
+- **New user** builds the account from the config template. **Clone user** copies the OU, attributes, groups (privileged groups are skipped) and home-folder pattern. **Bulk create from CSV** creates many users at once.
+- Reports: locked-out (bulk unlock), passwords expiring, stale accounts (bulk disable), disabled users, recently created users, password never expires.
+
+**AD Groups**
+- Group page: members (direct or recursive with enabled/last logon), add or remove users/groups/computers, copy members from another group, parent groups, edit description and managed-by.
+- Privileged group audit and empty groups.
+
+**Permissions & Access**
+- NTFS page for a folder: view entries, see who has access (domain groups expanded to users), check one user's effective access, grant or remove access, browse into subfolders, and scan for broken inheritance.
+- Shares on the target: share permissions and NTFS permissions, plus grant/revoke share access.
+
+**Local Accounts** (on the target)
+- Manage local users: reset password, enable/disable, groups, delete (you type the name to confirm).
+- Local Administrators and Remote Desktop Users, any local group, a report of every membership, and creating a local user.
+
+**Network & Sessions** (on the target)
+- Mapped drives and printers for **every** profile, read from the registry. This includes users who aren't logged on (their hive is loaded temporarily, and only if you choose to).
+- `net use` for your own session.
+- Logged-on users, with log off or send a message.
+- IP config, port test, DNS lookup, DNS flush, SMB sessions, and open files (with force-close).
+
+**System** (on the target)
+- Summary (OS, uptime, pending reboot, hardware, disks), installed software, services (start/stop/restart and startup type), recent errors, reboot history, `gpupdate /force`, `gpresult`, and restart (you type the name to confirm).
+
+**Toolbox**
+- Set the target computer and its credential, the AD credential and DC, reconnect AD, session info, view the change log, and switch between arrow-key and numbered menus.
+
+Every change is logged with time, tech, machine, object and detail. Anything risky asks for confirmation, and deleting or restarting asks you to type the name.
+
+## Adding your own tool
+
+Add a file to `Tools/` (files load in name order) and commit it. Every launch picks it up. You can test it first in `%APPDATA%\AdminToolbox\Tools\` on your own machine, which loads the same way.
+
+```powershell
+function Show-TbBitLockerStatus {
+    $rows = Invoke-TbTarget -ScriptBlock {          # runs on the target; must be self-contained
+        Get-BitLockerVolume | Select-Object MountPoint, VolumeStatus, ProtectionStatus, EncryptionPercentage
+    }
+    Show-TbResult -Title "BitLocker on $(Get-TbTargetName)" -InputObject $rows -ExportName 'bitlocker'
+}
+
+Register-TbAction -Category 'System' -Name 'BitLocker status' -Description 'Volumes and protection' -Order 70 -Action { Show-TbBitLockerStatus }
+```
+
+Building blocks:
+
+| Function | Use |
+|---|---|
+| `Show-TbMenu -Items -LabelScript [-MultiSelect] [-Header]` | Pick list (with `-MultiSelect`, wrap the call in `@()`) |
+| `Read-TbInput`, `Read-TbConfirm`, `Read-TbChoice`, `Read-TbTypedConfirm` | Prompts |
+| `Show-TbResult -InputObject [-List]` | Scrolling results with copy/export |
+| `Invoke-TbTarget -ScriptBlock -ArgumentList` | Run on the current target (local or WinRM) |
+| `Get-TbADParams` | Splat into every AD cmdlet so the chosen DC and credential are used |
+| `Find-TbADUser`, `Find-TbADGroup`, `Select-TbADOU` | AD pickers |
+| `Write-TbLog -Action -Target -Detail` | Audit log entry |
+| `Write-TbOk/Warn/Err/Info`, `Wait-TbKey`, `Write-TbTitle` | Output |
+
+Personal config overrides go in `%APPDATA%\AdminToolbox\config.local.psd1`, using the same layout as the shared config and only the keys you want to change. These are never needed on machines you remote into.
+
+## Layout
+
+```
+Launch.ps1                  one-liner target: fetch -> temp -> run -> clean up
+Toolbox.cmd                 double-click launcher for the share copy
+AdminToolbox.psd1/.psm1     module
+config/toolbox.config.psd1  shared settings
+Private/Core.ps1            state, config, logging, remoting, AD plumbing, main loop
+Private/Tui.ps1             menus, pickers, pager, prompts
+Tools/*.ps1                 the tools (one file per category)
+```
