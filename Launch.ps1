@@ -7,7 +7,7 @@
     One-liners (paste into any PowerShell window on the box you're remoted into):
 
       From GitHub / any web server:
-        & ([scriptblock]::Create((irm 'https://raw.githubusercontent.com/YOURORG/AdminToolbox/main/Launch.ps1')))
+        & ([scriptblock]::Create((irm 'https://raw.githubusercontent.com/Modsplay/AdminToolbox/main/Launch.ps1')))
 
       From a file share:
         & '\\fs01\it$\AdminToolbox\Launch.ps1'
@@ -36,8 +36,8 @@ param(
     [ValidateSet('Auto', 'Zip', 'Git', 'Share')][string]$Source = 'Auto',
 
     # ---- set these to your repo once, then commit ----
-    [string]$ZipUrl = 'https://github.com/YOURORG/AdminToolbox/archive/refs/heads/main.zip',
-    [string]$RepoUrl = 'https://github.com/YOURORG/AdminToolbox.git',
+    [string]$ZipUrl = 'https://github.com/Modsplay/AdminToolbox/archive/refs/heads/main.zip',
+    [string]$RepoUrl = 'https://github.com/Modsplay/AdminToolbox.git',
     [string]$Branch = 'main',
     [string]$SharePath = '',
 
