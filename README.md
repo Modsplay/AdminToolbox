@@ -21,7 +21,7 @@ A keyboard-driven PowerShell toolbox for everyday Windows and Active Directory a
 **From GitHub or an internal web server.** Paste this into any PowerShell window:
 
 ```powershell
-& ([scriptblock]::Create((irm 'https://raw.githubusercontent.com/YOURORG/AdminToolbox/main/Launch.ps1')))
+& ([scriptblock]::Create((irm 'https://raw.githubusercontent.com/Modsplay/AdminToolbox/main/Launch.ps1')))
 ```
 
 **From a file share:**
@@ -73,7 +73,7 @@ Both forms accept options:
    - `AD.ProxyServer`: a DC whose AD cmdlets are used when RSAT isn't installed on the box you're on
 4. **Private GitHub repo:** create a fine-grained, read-only token and run:
    ```powershell
-   $t = Read-Host 'token'; & ([scriptblock]::Create((irm -Headers @{Authorization="token $t"} 'https://raw.githubusercontent.com/YOURORG/AdminToolbox/main/Launch.ps1'))) -Token $t
+   $t = Read-Host 'token'; & ([scriptblock]::Create((irm -Headers @{Authorization="token $t"} 'https://raw.githubusercontent.com/Modsplay/AdminToolbox/main/Launch.ps1'))) -Token $t
    ```
    An internal share or an internal web server is simpler if you don't want tokens involved.
 5. Optional: sign the scripts with your code-signing cert and launch with `-RequireSignature`.
