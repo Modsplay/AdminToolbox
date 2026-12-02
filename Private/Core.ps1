@@ -333,10 +333,15 @@ function Start-AdminToolbox {
         }
         Write-TbLog -Level Info -Action 'Session start' -Detail "v$($t.Version) AD=$($t.ADMode)"
 
-        $order = @($t.Config.UI.CategoryOrder)
+        # Category position from config. Plain hashtable lookup - [array]::IndexOf on an object[]
+        # with a string argument trips PowerShell's generic method binder ("Argument types do not match").
+        $rank = @{}
+        $n = 0
+        foreach ($name in @($t.Config.UI.CategoryOrder)) { $rank["$name"] = $n; $n++ }
         while ($true) {
             if ($script:TbRebootOnExit) { break }   # set by Domain Join > Apply
-            $cats = @($t.Actions | Select-Object -ExpandProperty Category -Unique | Sort-Object @{ Expression = { $i = [array]::IndexOf($order, $_); if ($i -lt 0) { 999 } else { $i } } }, @{ Expression = { $_ } })
+            $cats = @($t.Actions | Select-Object -ExpandProperty Category -Unique |
+                    Sort-Object -Property @(@{ Expression = { if ($rank.ContainsKey($_)) { $rank[$_] } else { 999 } } }, @{ Expression = { "$_" } }))
             $items = @()
             if ($t.ADAvailable) {
                 $items += New-TbItem 'Find AD user...' 'quickuser'

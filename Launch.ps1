@@ -152,6 +152,13 @@ try {
 }
 catch {
     Write-L "AdminToolbox launcher: $($_.Exception.Message)" 'Red'
+    # Where it happened - paste these lines when reporting a problem.
+    if ($_.InvocationInfo -and $_.InvocationInfo.PositionMessage) {
+        $_.InvocationInfo.PositionMessage -split "\r?\n" | ForEach-Object { Write-L $_ 'DarkGray' }
+    }
+    if ($_.ScriptStackTrace) {
+        $_.ScriptStackTrace -split "\r?\n" | Select-Object -First 8 | ForEach-Object { Write-L "  at $_" 'DarkGray' }
+    }
     $exitCode = 1
 }
 finally {
