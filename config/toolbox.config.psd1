@@ -42,6 +42,10 @@
         SameOU         = $true
     }
 
+    DomainJoin = @{
+        DefaultOU = ''               # OU for new computer accounts, e.g. 'OU=Workstations,DC=contoso,DC=com'. Blank = pick / default container.
+    }
+
     Offboard = @{
         DisabledOU       = ''        # e.g. 'OU=Disabled Users,DC=contoso,DC=com'. Blank = don't move.
         ResetPassword    = $true
@@ -69,7 +73,7 @@
     UI = @{
         SimpleMenus   = $false         # $true = numbered menus instead of arrow keys.
         Accent        = 'Cyan'         # Any [ConsoleColor] name.
-        CategoryOrder = @('AD Users', 'AD Groups', 'Permissions & Access', 'Local Accounts',
+        CategoryOrder = @('AD Users', 'AD Groups', 'Domain Join', 'Permissions & Access', 'Local Accounts',
                           'Network & Sessions', 'System', 'Toolbox')
     }
 }

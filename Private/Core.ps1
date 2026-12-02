@@ -29,6 +29,7 @@ function Initialize-TbState {
         ClipboardUsed  = $false
         IsElevated     = $null
     }
+    $script:TbRebootOnExit = $false
 }
 
 function Get-TbConfig {
@@ -296,6 +297,7 @@ function Invoke-TbAction($Action) {
 
 function Show-TbCategory([string]$Category) {
     while ($true) {
+        if ($script:TbRebootOnExit) { return }
         $acts = @($script:Tb.Actions | Where-Object { $_.Category -eq $Category } | Sort-Object Order, Name)
         $sel = Show-TbMenu -Title $Category -Items $acts -LabelScript {
             param($a)
@@ -333,6 +335,7 @@ function Start-AdminToolbox {
 
         $order = @($t.Config.UI.CategoryOrder)
         while ($true) {
+            if ($script:TbRebootOnExit) { break }   # set by Domain Join > Apply
             $cats = @($t.Actions | Select-Object -ExpandProperty Category -Unique | Sort-Object @{ Expression = { $i = [array]::IndexOf($order, $_); if ($i -lt 0) { 999 } else { $i } } }, @{ Expression = { $_ } })
             $items = @()
             if ($t.ADAvailable) {
@@ -411,6 +414,11 @@ function Complete-TbSession {
     }
     if ($t.ADSession) { Remove-PSSession $t.ADSession -ErrorAction SilentlyContinue; $t.ADSession = $null }
     Write-TbLog -Level Info -Action 'Session end'
+    if ($script:TbRebootOnExit) {
+        # Delayed so Launch.ps1 can delete the temp folder before Windows goes down.
+        & shutdown.exe /r /t 15 /c 'AdminToolbox: restarting to finish the domain join' | Out-Null
+        Write-TbWarn 'Restarting in 15 seconds (shutdown /a to cancel).'
+    }
     # Imported without Launch.ps1: nobody else will remove the session folder, so do it here.
     if (-not $env:ADMINTOOLBOX_SESSIONDIR -and (Test-Path -LiteralPath $t.SessionDir)) {
         Remove-Item -LiteralPath $t.SessionDir -Recurse -Force -ErrorAction SilentlyContinue
