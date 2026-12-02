@@ -270,7 +270,7 @@ function Show-TbMenu {
             if ($filter) {
                 $view = @($entries | Where-Object { $_.Text.IndexOf($filter, [StringComparison]::OrdinalIgnoreCase) -ge 0 })
             }
-            else { $view = @($entries) }
+            else { $view = $entries.ToArray() }   # not @($entries): @() around a List[object] here throws 'Argument types do not match' in Windows PowerShell
 
             $rows = [Math]::Max(3, $h - 5 - $Header.Count)
             if ($pos -ge $view.Count) { $pos = $view.Count - 1 }
@@ -374,7 +374,7 @@ function Show-TbMenuSimple {
             $view = @($Entries | Where-Object { $_.Text.IndexOf($filter, [StringComparison]::OrdinalIgnoreCase) -ge 0 })
             Write-Host "  Filter: '$filter' ($($view.Count) of $($Entries.Count))" -ForegroundColor DarkGray
         }
-        else { $view = @($Entries) }
+        else { $view = $Entries.ToArray() }
         $max = [Math]::Min($view.Count, 60)
         for ($i = 0; $i -lt $max; $i++) {
             $m = ''
