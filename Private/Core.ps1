@@ -24,6 +24,12 @@ function Initialize-TbState {
         ADServer       = ''
         ADCred         = $null
         ADSession      = $null
+        ADProxyModule  = $null
+        ExConnected    = $false
+        ExMode         = ''
+        ExServer       = ''
+        ExSession      = $null
+        ExModule       = $null
         Actions        = New-Object System.Collections.Generic.List[object]
         SimpleMenus    = $false
         ClipboardUsed  = $false
@@ -204,7 +210,7 @@ function Initialize-TbAD {
             $p = @{ ComputerName = $t.Config.AD.ProxyServer; ErrorAction = 'Stop' }
             if ($t.ADCred) { $p.Credential = $t.ADCred }
             $t.ADSession = New-PSSession @p
-            Import-Module -PSSession $t.ADSession -Name ActiveDirectory -Global -DisableNameChecking -ErrorAction Stop -WarningAction SilentlyContinue
+            $t.ADProxyModule = Import-Module -PSSession $t.ADSession -Name ActiveDirectory -Global -DisableNameChecking -PassThru -ErrorAction Stop -WarningAction SilentlyContinue
             $t.ADMode = 'Proxy'
         }
         else {
@@ -269,7 +275,7 @@ function Register-TbAction {
         [Parameter(Mandatory)][string]$Name,
         [Parameter(Mandatory)][scriptblock]$Action,
         [string]$Description = '',
-        [ValidateSet('None', 'AD')][string]$Requires = 'None',
+        [ValidateSet('None', 'AD', 'Exchange')][string]$Requires = 'None',
         [int]$Order = 100
     )
     $existing = @($script:Tb.Actions | Where-Object { $_.Category -eq $Category -and $_.Name -eq $Name })
@@ -292,7 +298,23 @@ function Invoke-TbAction($Action) {
         Wait-TbKey
         return
     }
+    if ($Action.Requires -eq 'Exchange' -and -not $script:Tb.ExConnected) {
+        Invoke-TbSafely -Name 'Connect to Exchange' -ScriptBlock { Connect-TbExchange }
+        if (-not $script:Tb.ExConnected) { return }
+        Write-TbTitle "$($Action.Category) > $($Action.Name)"
+    }
     Invoke-TbSafely -Name $Action.Name -ScriptBlock $Action.Action
+}
+
+# Implicit-remoting modules (AD proxy, Exchange) are written to a tmp_* folder under %TEMP%.
+# Remove the module and that folder so nothing is left on the machine.
+function Remove-TbImplicitModule($Module) {
+    if (-not $Module) { return }
+    $base = $Module.ModuleBase
+    Remove-Module -Name $Module.Name -Force -ErrorAction SilentlyContinue
+    if ($base -and (Split-Path -Path $base -Leaf) -like 'tmp_*' -and (Test-Path -LiteralPath $base)) {
+        Remove-Item -LiteralPath $base -Recurse -Force -ErrorAction SilentlyContinue
+    }
 }
 
 function Show-TbCategory([string]$Category) {
@@ -330,6 +352,9 @@ function Start-AdminToolbox {
         if (-not $SkipAD) {
             Write-TbInfo 'Loading Active Directory module...'
             Initialize-TbAD
+        }
+        if ($t.Config.Exchange -and $t.Config.Exchange.AutoConnect) {
+            Invoke-TbSafely -Name 'Connect to Exchange' -ScriptBlock { Connect-TbExchange }
         }
         Write-TbLog -Level Info -Action 'Session start' -Detail "v$($t.Version) AD=$($t.ADMode)"
 
@@ -417,6 +442,8 @@ function Complete-TbSession {
     if ($t.ClipboardUsed) {
         try { Set-Clipboard -Value ' ' -ErrorAction Stop } catch { try { ' ' | & "$env:SystemRoot\System32\clip.exe" } catch { } }
     }
+    if (Get-Command Disconnect-TbExchange -ErrorAction SilentlyContinue) { Disconnect-TbExchange }
+    if ($t.ADProxyModule) { Remove-TbImplicitModule $t.ADProxyModule; $t.ADProxyModule = $null }
     if ($t.ADSession) { Remove-PSSession $t.ADSession -ErrorAction SilentlyContinue; $t.ADSession = $null }
     Write-TbLog -Level Info -Action 'Session end'
     if ($script:TbRebootOnExit) {

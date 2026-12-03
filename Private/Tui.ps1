@@ -60,6 +60,9 @@ function Get-TbStatusText {
         if ($t.ADCred) { $adText += " as $($t.ADCred.UserName)" }
         if ($t.ADMode -eq 'Proxy') { $adText += ' (proxy)' }
     }
+    if ($t.ExConnected) {
+        if ($t.ExMode -eq 'Online') { $adText += " | EXO: $($t.ExServer)" } else { $adText += " | EX: $($t.ExServer.Split('.')[0])" }
+    }
     $tgt = "Target: $(Get-TbTargetName)"
     if ($t.TargetCred) { $tgt += " as $($t.TargetCred.UserName)" }
     $elev = 'not elevated'

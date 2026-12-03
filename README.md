@@ -110,6 +110,28 @@ In an `Enter-PSSession` or ISE window, menus automatically switch to numbered mo
 - Group page: members (direct or recursive with enabled/last logon), add or remove users/groups/computers, copy members from another group, parent groups, edit description and managed-by.
 - Privileged group audit and empty groups.
 
+**Exchange** (on-premises Exchange **or** Exchange Online / Microsoft 365, using the same menus)
+- **Connecting:** the toolbox connects the first time you open an Exchange tool. It asks which side you want unless `Exchange.Prefer` is set; you can switch under *Exchange Org*. Only one side is connected at a time.
+  - **On-prem:** connects over Kerberos remoting to `http://<server>/PowerShell/`, using a server it finds in AD or `Exchange.Server`. It runs as you, or as the AD credential if you set one (needed when you're running as SYSTEM).
+  - **Exchange Online:** uses the ExchangeOnlineManagement module, version 3.7 or later. If that isn't installed, it's downloaded from the PowerShell Gallery into the session folder rather than installed, and deleted on exit. You sign in in the browser, or with a device code when you're in an RMM or SYSTEM shell. Its temp module also goes in the session folder (`-EXOModuleBasePath`). Because PowerShell keeps the module's DLLs locked, the files are removed when that PowerShell window closes.
+- **Find mailbox** opens a page for that mailbox:
+  - **Mailbox access:** Full Access with or without auto-mapping, Send As (`Add-ADPermission` on-prem, `Add-RecipientPermission` online), Send on Behalf.
+  - **Calendar:** grant or change one person or several, the Default level, removals. The calendar folder name is looked up, so non-English mailboxes work.
+  - **Room and equipment booking settings:** auto-accept, approval by delegates, conflicts, subject and organizer, recurring meetings, booking window, maximum length, capacity.
+  - **Mail settings:** email addresses (add/remove aliases, change the primary address, email address policy), forwarding (internal or external, keep a copy), automatic replies (on, scheduled, off).
+  - **Mailbox maintenance:** largest folders, mobile devices (remove the partnership; it doesn't wipe the phone), quota, hide from or show in the GAL, archive, litigation hold, convert to shared/regular/room/equipment, move to another database (on-prem).
+  - **Offboard checklist:** convert to shared, hide, automatic reply, Full Access and/or forwarding to the manager or anyone else, remove mobile devices.
+  - **Disable mailbox:** on-prem only; you type the alias to confirm.
+- **Distribution groups:** members, add/remove/copy members, owners, who can send to the group, external senders on/off, hide from GAL, addresses, delete (members are logged first). **New** creates a distribution group, a mail-enabled security group or a **room list**.
+- **Microsoft 365 groups** (online): members, owners (it won't remove the last owner), external senders, hide from GAL, Public/Private.
+- **New** shared / room / equipment mailboxes (a new shared mailbox can grant Full Access and Send As straight away), and **Create mailbox for AD user** (on-prem; retries while AD replicates).
+- **Reports:** mailboxes a user can access, groups a recipient is in, shared mailboxes with Full Access and Send As, calendar permissions (rooms / shared / one mailbox), forwarding, largest mailboxes.
+- **Exchange Org:**
+  - **Both sides:** message trace / tracking. Online uses `Get-MessageTraceV2` (falls back to `Get-MessageTrace` on older modules); on-prem uses `Get-MessageTrackingLog` on every transport server.
+  - **Online:** quarantine search and release.
+  - **On-prem:** queues, databases (size, whitespace, last backup), DAG copy status, server health (maintenance mode, stopped services), certificate expiry, move requests.
+- **Linked to the user tools:** a user's page has an *Exchange mailbox* item. New/Clone user offers to create the on-prem mailbox. Disable/offboard user offers the mailbox offboard checklist.
+
 **Domain Join** (offline domain join with `djoin`)
 - **Provision blob**: run this on a domain-joined PC. It checks whether the name already exists in AD and offers to reuse the account (the password gets reset), or creates the account in `DomainJoin.DefaultOU` or an OU you pick. It honors the DC you've chosen, copies the blob to the clipboard, and can optionally save it to a file.
 - **Apply blob**: run this elevated on the new PC. It reads the blob from the clipboard, a paste or a file, checks that it's valid and runs `djoin /requestODJ`. It shows djoin's real error if the join fails. If you choose to reboot, it closes the toolbox, cleans up, and then restarts after 15 seconds (`shutdown /a` cancels).
