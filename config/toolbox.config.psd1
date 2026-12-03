@@ -42,6 +42,20 @@
         SameOU         = $true
     }
 
+    Exchange = @{
+        Server              = ''       # Exchange server FQDN. Blank = find the servers in AD and pick one.
+        UseSSL              = $false   # $true = https://server/PowerShell/ (needs a cert the client trusts)
+        AutoConnect         = $false   # Connect when the toolbox starts (otherwise on first Exchange tool)
+        SharedMailboxOU     = ''       # OU for new shared mailboxes. Blank = pick.
+        DistributionGroupOU = ''       # OU for new distribution groups. Blank = pick.
+        TrackingHours       = 24       # Default look-back for message tracking / message trace
+        # Which Exchange to use when a mail tool needs a connection: 'OnPrem', 'Online', or '' to ask.
+        Prefer              = ''
+        # Exchange Online (Microsoft 365)
+        OnlineAdminUPN      = ''       # Pre-fills the sign-in, e.g. 'admin@contoso.onmicrosoft.com'
+        DisableWAM          = $true    # Sign in through the browser instead of the Windows account broker (leaves less behind on the box)
+    }
+
     DomainJoin = @{
         DefaultOU = ''               # OU for new computer accounts, e.g. 'OU=Workstations,DC=contoso,DC=com'. Blank = pick / default container.
     }
@@ -73,7 +87,7 @@
     UI = @{
         SimpleMenus   = $false         # $true = numbered menus instead of arrow keys.
         Accent        = 'Cyan'         # Any [ConsoleColor] name.
-        CategoryOrder = @('AD Users', 'AD Groups', 'Domain Join', 'Permissions & Access', 'Local Accounts',
+        CategoryOrder = @('AD Users', 'AD Groups', 'Exchange', 'Exchange Org', 'Domain Join', 'Permissions & Access', 'Local Accounts',
                           'Network & Sessions', 'System', 'Toolbox')
     }
 }

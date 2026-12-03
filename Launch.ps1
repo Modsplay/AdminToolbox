@@ -176,7 +176,19 @@ finally {
             Remove-Item -LiteralPath $sessionDir -Recurse -Force -ErrorAction SilentlyContinue
             if (Test-Path -LiteralPath $sessionDir) { Start-Sleep -Milliseconds 400 }
         }
-        if (Test-Path -LiteralPath $sessionDir) { Write-L "Could not fully remove $sessionDir (it will be swept next launch)." 'Yellow' }
+        if (Test-Path -LiteralPath $sessionDir) {
+            # Binary modules (e.g. ExchangeOnlineManagement) stay locked until this PowerShell process exits.
+            # Start a hidden helper that waits for this process to end, then deletes the folder.
+            try {
+                $cmd = "Wait-Process -Id $PID -ErrorAction SilentlyContinue; Start-Sleep -Seconds 2; Remove-Item -LiteralPath '$($sessionDir -replace "'", "''")' -Recurse -Force -ErrorAction SilentlyContinue"
+                $enc = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($cmd))
+                $exe = Join-Path $PSHOME 'powershell.exe'
+                if (-not (Test-Path -LiteralPath $exe)) { $exe = Join-Path $PSHOME 'pwsh.exe' }
+                Start-Process -FilePath $exe -ArgumentList "-NoProfile -NonInteractive -WindowStyle Hidden -EncodedCommand $enc" -WindowStyle Hidden -ErrorAction Stop
+                Write-L 'Some files are still in use - they are deleted automatically when you close this PowerShell window.' 'Yellow'
+            }
+            catch { Write-L "Could not fully remove $sessionDir (it will be swept next launch)." 'Yellow' }
+        }
         else { Write-L 'AdminToolbox removed from this machine.' 'Green' }
     }
 

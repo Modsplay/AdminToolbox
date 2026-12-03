@@ -285,6 +285,7 @@ function Show-TbADUserWorkspace {
         $items += New-TbItem 'Move to another OU' 'move'
         $items += New-TbItem 'Find lockout source (PDC events)' 'locksource'
         $items += New-TbItem 'Clone this user to a new account' 'clone'
+        $items += New-TbItem 'Exchange mailbox (on-prem or Exchange Online)' 'mailbox'
 
         $c = Show-TbMenu -Title "User: $($u.SamAccountName)" -Header $hdr -Items $items
         if (-not $c) { return }
@@ -308,6 +309,7 @@ function Show-TbADUserWorkspace {
                 'move' { Move-TbADUserOU $u }
                 'locksource' { Find-TbLockoutSource $u }
                 'clone' { New-TbADUserClone -Source $u }
+                'mailbox' { Show-TbMailboxForADUser $u }
             }
         }
     }
@@ -503,6 +505,8 @@ function Disable-TbADUser($u) {
     $doDesc = Read-TbConfirm 'Stamp the description with date/tech/reason?' -DefaultYes:([bool]$cfg.StampDescription)
     $doMove = $false
     if ($cfg.DisabledOU) { $doMove = Read-TbConfirm "Move to $($cfg.DisabledOU)?" -DefaultYes }
+    $doMailbox = $false
+    if ($script:Tb.ExConnected) { $doMailbox = Read-TbConfirm 'Also offboard the mailbox afterwards (shared / hide / auto-reply / delegate)?' -DefaultYes }
     if (-not (Read-TbConfirm "Disable $sam now?")) { return }
 
     $log = @()
@@ -539,6 +543,21 @@ function Disable-TbADUser($u) {
         catch { $log += [pscustomobject]@{ Item = 'Move'; Result = "FAILED: $($_.Exception.Message)" } }
     }
     Show-TbResult -Title "Offboard $sam" -InputObject $log -ExportName "offboard-$sam"
+    if ($doMailbox) {
+        Write-TbTitle "Offboard mailbox: $sam"
+        Invoke-TbSafely -Name 'Mailbox offboard' -ScriptBlock {
+            $mid = "$($u.DistinguishedName)"
+            if (Test-TbExOnline) { $mid = "$((Get-ADUser @ad -Identity $u.ObjectGUID -Properties UserPrincipalName).UserPrincipalName)" }
+            $mbx = Get-Mailbox -Identity $mid -ErrorAction Stop
+            $mgr = ''
+            $full = Get-ADUser @ad -Identity $u.ObjectGUID -Properties Manager
+            if ($full.Manager) {
+                $mgr = "$($full.Manager)"
+                if (Test-TbExOnline) { $mgr = "$((Get-ADUser @ad -Identity $full.Manager -Properties UserPrincipalName).UserPrincipalName)" }
+            }
+            Invoke-TbMailboxOffboard -Mbx $mbx -Manager $mgr
+        }
+    }
 }
 
 function Set-TbADUserExpiration($u) {
@@ -641,6 +660,7 @@ function New-TbADUserInteractive {
     $res = New-TbADUserCore -Identity $id -OU $ou -Attributes $attrs -HomeDirectory $homeDir -HomeDrive $cfg.HomeDrive -Groups $groups
     if ($res.Results.Count) { $res.Results | ForEach-Object { Write-Host ('   {0,-40} {1}' -f $_.Item, $_.Result) } }
     Show-TbSecret 'Initial password' $res.Password
+    Invoke-TbNewUserMailboxOffer $res.User
     if (Read-TbConfirm 'Open the new user?' -DefaultYes) { Show-TbADUserWorkspace $res.User }
 }
 
@@ -704,6 +724,7 @@ function New-TbADUserClone {
     Write-TbLog -Action 'Clone' -Target $id.Sam -Detail "from $($src.SamAccountName)"
     if ($res.Results.Count) { $res.Results | ForEach-Object { Write-Host ('   {0,-40} {1}' -f $_.Item, $_.Result) } }
     Show-TbSecret 'Initial password' $res.Password
+    Invoke-TbNewUserMailboxOffer $res.User
     if (Read-TbConfirm 'Open the new user?' -DefaultYes) { Show-TbADUserWorkspace $res.User }
 }
 
@@ -758,6 +779,22 @@ function New-TbADUsersFromCsv {
     Write-TbWarn 'Results include initial passwords. Use C to copy or E to export (exports are wiped at exit unless you move them).'
     Wait-TbKey
     Show-TbResult -Title 'Bulk create results' -InputObject $out -ExportName 'bulk-create'
+}
+
+# Offered after New / Clone: on-prem creates the mailbox; Exchange Online just explains licensing.
+function Invoke-TbNewUserMailboxOffer($NewUser) {
+    $t = $script:Tb
+    $configured = $t.ExConnected -or "$($t.Config.Exchange.Server)" -or "$($t.Config.Exchange.Prefer)" -eq 'OnPrem'
+    if (-not $configured) { return }
+    if ($t.ExConnected -and $t.ExMode -eq 'Online') {
+        Write-TbInfo 'Exchange Online: the mailbox appears after AD sync once the user has an Exchange license.'
+        return
+    }
+    if (-not (Read-TbConfirm 'Create an on-prem Exchange mailbox for this user now?' -DefaultYes)) { return }
+    Invoke-TbSafely -Name 'Create mailbox' -ScriptBlock {
+        Connect-TbExchange -Mode OnPrem
+        Enable-TbMailboxForUser -Identity "$($NewUser.DistinguishedName)" -Quiet
+    }
 }
 
 # ---------------------------------------------------------------- reports
