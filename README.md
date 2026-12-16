@@ -141,6 +141,13 @@ In an `Enter-PSSession` or ISE window, menus automatically switch to numbered mo
 - NTFS page for a folder: view entries, see who has access (domain groups expanded to users), check one user's effective access, grant or remove access, browse into subfolders, and scan for broken inheritance.
 - Shares on the target: share permissions and NTFS permissions, plus grant/revoke share access.
 
+**File Server**
+- **Stale Office lock files (`~$`)**: clears up "locked for editing by <someone who isn't editing it>". Point it at a folder: either a path on the current target (`D:\Shares`) or `\\server\share\folder`, which runs the scan *on* that server. For each lock file it shows the NTFS owner, the name Office wrote inside it, whether the lock or its document is open over SMB and by whom, and whether the document still exists.
+  - Statuses: **STALE** (not open and older than N days), **STALE-REUSED** (the document is open now, but the lock is old and names someone else), **Orphan-Recent** (not open but recent; usually a crash), **In use**, and **Renamed (.stale)** leftovers from earlier clean-ups.
+  - Choose **Delete ALL stale** or **Pick lock files** from a checklist (in-use files aren't listed). Either way you can delete or rename to `.stale` to keep it reversible. Each file is checked again just before it's touched, and anything opened since the scan is skipped. Every action is logged.
+  - Needs admin on the file server, because detecting open files (`Get-SmbOpenFile`) only works there and only elevated.
+- Shortcuts to **Open files** and **Shares on target**.
+
 **Local Accounts** (on the target)
 - Manage local users: reset password, enable/disable, groups, delete (you type the name to confirm).
 - Local Administrators and Remote Desktop Users, any local group, a report of every membership, and creating a local user.
