@@ -26,6 +26,49 @@ function New-TbSessionTempFile([string]$Name) {
     return (Join-Path $dir $Name)
 }
 
+# Checks a blob before djoin sees it, and reads which PC / domain / DC it is for.
+# A blob is base64 of an NDR-serialized ODJ_PROVISION_DATA: it starts with 01 10 08 00 CC CC CC CC
+# ("ARAIAMzMzM..." in base64) followed by a 4-byte length of the rest, so a missing start or end is detectable.
+function Get-TbOdjBlobInfo([string]$Text) {
+    $clean = ("$Text" -replace '\s', '').Trim([char]0)
+    $r = [pscustomobject]@{ Valid = $false; Reason = ''; Blob = $clean; Domain = ''; Machine = ''; DC = ''; Length = $clean.Length }
+    if (-not $clean) { $r.Reason = 'Nothing was pasted.'; return $r }
+    if ($clean -notmatch '^[A-Za-z0-9+/]+={0,2}$') { $r.Reason = 'It contains characters that are not part of a blob (only letters, digits, + / and = at the end).'; return $r }
+    $bytes = $null
+    try { $bytes = [Convert]::FromBase64String($clean) }
+    catch {
+        $r.Reason = "It is cut off - $($clean.Length) characters is not a whole blob (a complete one is usually 2,000 to 4,000 characters and starts with ARAIAMzMzM)."
+        return $r
+    }
+    $magic = [byte[]](0x01, 0x10, 0x08, 0x00, 0xCC, 0xCC, 0xCC, 0xCC)
+    $startOk = $bytes.Length -ge 16
+    for ($i = 0; $startOk -and $i -lt 8; $i++) { if ($bytes[$i] -ne $magic[$i]) { $startOk = $false } }
+    if (-not $startOk) {
+        $r.Reason = "The START is missing - a blob begins with ARAIAMzMzM, this one begins with '$($clean.Substring(0, [Math]::Min(10, $clean.Length)))'. Copy it again from the very first character."
+        return $r
+    }
+    $declared = [int64][BitConverter]::ToUInt32($bytes, 8)
+    if ($bytes.Length -lt (16 + $declared)) {
+        $r.Reason = "The END is missing - got $($bytes.Length) of $(16 + $declared) bytes. Copy it again through the very last character."
+        return $r
+    }
+    # Names inside the blob are UTF-16 strings; order is domain, machine name, (password), NetBIOS name, ...
+    $tokens = @([regex]::Matches([Text.Encoding]::Unicode.GetString($bytes), '[\x20-\x7E]{3,}') | ForEach-Object { $_.Value })
+    for ($i = 0; $i -lt $tokens.Count; $i++) {
+        if ($tokens[$i] -match '^[A-Za-z0-9\-]+(\.[A-Za-z0-9\-]+)+$') {
+            $r.Domain = $tokens[$i]
+            for ($j = $i + 1; $j -lt $tokens.Count; $j++) {
+                if ($tokens[$j] -match '^[A-Za-z0-9\-]{1,15}$') { $r.Machine = $tokens[$j]; break }
+            }
+            break
+        }
+    }
+    $dc = $tokens | Where-Object { $_ -match '^\\\\[A-Za-z]' } | Select-Object -First 1
+    if ($dc) { $r.DC = $dc.TrimStart('\') }
+    $r.Valid = $true
+    return $r
+}
+
 function New-TbOdjBlob {
     $domain = Get-TbCurrentDomainName
     if (-not $domain) { throw 'This machine is not in a domain (or the domain is unreachable). Run Provision from a domain-joined PC.' }
@@ -83,6 +126,8 @@ function New-TbOdjBlob {
     if ($reuse) { $where = '(existing account reused)' } elseif ($ou) { $where = $ou }
     Write-TbLog -Action 'ODJ provision' -Target $m -Detail "$domain $where"
 
+    $check = Get-TbOdjBlobInfo $blob
+    if (-not $check.Valid) { Write-TbWarn "djoin produced a blob that does not check out: $($check.Reason)" }
     Set-TbClipboard $blob
     Write-Host ''
     Write-Host "  Domain: $domain  |  PC: $m  |  $where" -ForegroundColor Cyan
@@ -90,6 +135,8 @@ function New-TbOdjBlob {
     Write-Host ''
     Write-Host $blob -ForegroundColor Yellow
     Write-Host ''
+    Write-TbInfo "If you copy it by hand: $($blob.Length) characters, starting '$($blob.Substring(0, 10))' and ending '$($blob.Substring($blob.Length - 10))'."
+    Write-TbInfo 'Safest is to paste it from the clipboard - the Apply step checks for a partial copy either way.'
     Write-TbInfo "On $m : run the toolbox > Domain Join > Apply offline domain join blob, then reboot."
     $save = Read-TbInput -Prompt "Also save the blob to a file? Enter a full path ('-' / Enter = no)"
     if ($save) {
@@ -112,25 +159,50 @@ function Install-TbOdjBlob {
         if (-not (Read-TbConfirm 'Apply the blob anyway?')) { return }
     }
 
-    $src = Read-TbChoice -Title 'Where is the ODJ blob?' -Choices @('Clipboard', 'Paste it', 'File')
-    Write-TbTitle 'Apply offline domain join'
-    $blob = ''
-    switch ($src) {
-        'Clipboard' { $blob = (@(Get-Clipboard) -join '') }
-        'Paste it' { $blob = Read-TbInput -Prompt 'Paste ODJ blob' -Mandatory }
-        'File' {
-            $p = Read-TbInput -Prompt 'Path to blob file' -Mandatory -Validate { param($v) Test-Path -LiteralPath $v } -ValidateMessage 'File not found.'
-            $blob = Get-Content -LiteralPath $p -Raw
+    # A valid blob already on the clipboard (e.g. copied from the Provision step over RDP) -> offer it straight away.
+    $info = $null
+    $src = ''
+    try {
+        $clip = Get-TbOdjBlobInfo (@(Get-Clipboard -ErrorAction Stop) -join '')
+        if ($clip.Valid) {
+            Write-TbInfo "Found a domain join blob on the clipboard: $($clip.Machine) -> $($clip.Domain)"
+            if (Read-TbConfirm 'Use it?' -DefaultYes) { $info = $clip; $src = 'Clipboard' }
         }
     }
-    $blob = ("$blob" -replace '\s', '').Trim([char]0)
-    if ($blob.Length -lt 200 -or $blob -notmatch '^[A-Za-z0-9+/=]+$') {
-        throw "That doesn't look like an ODJ blob (expected a long base64 string, got $($blob.Length) characters)."
+    catch { }
+
+    while (-not $info) {
+        $src = Read-TbChoice -Title 'Where is the ODJ blob?' -Choices @('Paste it', 'Clipboard', 'File')
+        Write-TbTitle 'Apply offline domain join'
+        $raw = ''
+        switch ($src) {
+            'Clipboard' { $raw = (@(Get-Clipboard) -join '') }
+            'Paste it' { $raw = Read-TbInput -Prompt 'Paste ODJ blob' -Mandatory }
+            'File' {
+                $p = Read-TbInput -Prompt 'Path to blob file' -Mandatory -Validate { param($v) Test-Path -LiteralPath $v } -ValidateMessage 'File not found.'
+                $raw = Get-Content -LiteralPath $p -Raw
+            }
+        }
+        $check = Get-TbOdjBlobInfo $raw
+        if ($check.Valid) { $info = $check; break }
+        Write-TbErr "That is not a complete blob: $($check.Reason)"
+        Write-TbInfo 'Nothing was changed. Tip: copy it on the provisioning PC with the clipboard, or save it to a file.'
+        if (-not (Read-TbConfirm 'Try again?' -DefaultYes)) { return }
+        Write-TbTitle 'Apply offline domain join'
     }
+    $blob = $info.Blob
 
     $osInfo = Get-CimInstance Win32_OperatingSystem
-    Write-TbInfo "This PC: $env:COMPUTERNAME  ($($osInfo.Caption))"
-    Write-TbInfo 'The PC takes the name that is inside the blob after the reboot.'
+    Write-Host ''
+    Write-TbOk "Blob checks out ($($info.Length) characters)."
+    Write-TbInfo "Joins as:   $($info.Machine)"
+    Write-TbInfo "Domain:     $($info.Domain)"
+    if ($info.DC) { Write-TbInfo "Via DC:     $($info.DC)" }
+    Write-TbInfo "This PC:    $env:COMPUTERNAME  ($($osInfo.Caption))"
+    if ($info.Machine -and $info.Machine -ne $env:COMPUTERNAME) {
+        Write-TbWarn "After the reboot this PC is renamed from $env:COMPUTERNAME to $($info.Machine)."
+    }
+    if ($osInfo.Caption -match 'Home') { Write-TbWarn 'Windows Home editions cannot join a domain - djoin will fail.' }
     if (-not (Read-TbConfirm 'Apply the domain join now?' -DefaultYes)) { return }
 
     $f = New-TbSessionTempFile 'odj-apply.txt'
@@ -147,7 +219,7 @@ function Install-TbOdjBlob {
         Write-TbErr "Join failed (exit $code)."
         if ($out) { $out -split "\r?\n" | ForEach-Object { Write-Host "    $_" -ForegroundColor DarkGray } }
         Write-TbLog -Level Error -Action 'ODJ apply' -Target $env:COMPUTERNAME -Detail "exit $code"
-        Write-TbInfo 'Common causes: blob copied incompletely, blob for a different Windows edition (Home cannot join), or already used on another PC.'
+        Write-TbInfo 'Common causes: the blob was already used on another PC, the computer account was reset or deleted since it was provisioned, or this PC cannot reach the DC.'
         Wait-TbKey
         return
     }
