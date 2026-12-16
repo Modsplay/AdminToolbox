@@ -87,7 +87,7 @@
     UI = @{
         SimpleMenus   = $false         # $true = numbered menus instead of arrow keys.
         Accent        = 'Cyan'         # Any [ConsoleColor] name.
-        CategoryOrder = @('AD Users', 'AD Groups', 'Exchange', 'Exchange Org', 'Domain Join', 'Permissions & Access', 'Local Accounts',
+        CategoryOrder = @('AD Users', 'AD Groups', 'Exchange', 'Exchange Org', 'Domain Join', 'Permissions & Access', 'File Server', 'Local Accounts',
                           'Network & Sessions', 'System', 'Toolbox')
     }
 }
