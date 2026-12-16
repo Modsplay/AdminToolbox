@@ -134,7 +134,7 @@ In an `Enter-PSSession` or ISE window, menus automatically switch to numbered mo
 
 **Domain Join** (offline domain join with `djoin`)
 - **Provision blob**: run this on a domain-joined PC. It checks whether the name already exists in AD and offers to reuse the account (the password gets reset), or creates the account in `DomainJoin.DefaultOU` or an OU you pick. It honors the DC you've chosen, copies the blob to the clipboard, and can optionally save it to a file.
-- **Apply blob**: run this elevated on the new PC. It reads the blob from the clipboard, a paste or a file, checks that it's valid and runs `djoin /requestODJ`. It shows djoin's real error if the join fails. If you choose to reboot, it closes the toolbox, cleans up, and then restarts after 15 seconds (`shutdown /a` cancels).
+- **Apply blob**: run this elevated on the new PC. If there's a valid blob on the clipboard it offers that straight away; otherwise it takes a paste or a file. Before running djoin it **checks the blob is complete**. A copy missing its start, its end, or a few characters in the middle is caught, with a plain message saying which part is missing, and it asks again instead of failing. It then shows the PC name, domain and DC inside the blob, and warns if the PC will be renamed or is a Windows Home edition. If djoin itself fails, it shows djoin's real error. If you choose to reboot, it closes the toolbox, cleans up, then restarts after 15 seconds (`shutdown /a` cancels).
 - The blob contains the machine account password. It only touches disk in the session temp folder, is deleted as soon as djoin is done with it, and the clipboard is cleared when you quit.
 
 **Permissions & Access**
