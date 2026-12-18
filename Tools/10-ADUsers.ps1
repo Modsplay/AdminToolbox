@@ -282,6 +282,7 @@ function Show-TbADUserWorkspace {
         if ($u.Enabled) { $items += New-TbItem 'Disable / offboard' 'disable' }
         else { $items += New-TbItem 'Enable account' 'enable' }
         $items += New-TbItem 'Set account expiration' 'expire'
+        $items += New-TbItem 'Schedule disable (date / time)' 'scheddisable'
         $items += New-TbItem 'Move to another OU' 'move'
         $items += New-TbItem 'Find lockout source (PDC events)' 'locksource'
         $items += New-TbItem 'Clone this user to a new account' 'clone'
@@ -306,6 +307,7 @@ function Show-TbADUserWorkspace {
                 'disable' { Disable-TbADUser $u }
                 'enable' { Enable-TbADUser $u }
                 'expire' { Set-TbADUserExpiration $u }
+                'scheddisable' { Set-TbScheduledDisable -Users @($u) }
                 'move' { Move-TbADUserOU $u }
                 'locksource' { Find-TbLockoutSource $u }
                 'clone' { New-TbADUserClone -Source $u }

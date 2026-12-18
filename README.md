@@ -104,6 +104,10 @@ In an `Enter-PSSession` or ISE window, menus automatically switch to numbered mo
 **AD Users**
 - **Find user** opens a page for that user. From there you can unlock the account, reset the password (random or typed), view direct and nested groups, add or remove groups, copy or compare groups with another user, edit attributes, disable/offboard, enable, set an expiry date, move OU, find the lockout source, or clone the user.
 - **New user** builds the account from the config template. **Clone user** copies the OU, attributes, groups (privileged groups are skipped) and home-folder pattern. **Bulk create from CSV** creates many users at once.
+- **Schedule account disable**, for one or many users at a future date and time (also on each user's page). There are two ways:
+  - **Account expiration** (recommended): AD itself blocks logons from that exact moment, and nothing has to keep running.
+  - **Scheduled task on a DC**: runs as SYSTEM and truly disables the account, with an optional description stamp and a random password reset. If the DC was down at that time, it runs as soon as the DC is back. The task removes itself after 30 days.
+  - **Scheduled disables** lists both kinds across every writable DC, with each task's result, and can cancel them.
 - Reports: locked-out (bulk unlock), passwords expiring, stale accounts (bulk disable), disabled users, recently created users, password never expires.
 
 **AD Groups**
