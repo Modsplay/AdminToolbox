@@ -132,16 +132,6 @@ $script:TbSbOfficeLockRemove = {
 
 # ---------------------------------------------------------------- helpers
 
-# Runs a self-contained scriptblock on a named computer (local if it's this machine).
-function Invoke-TbOn {
-    param([string]$Computer, [Parameter(Mandatory)][scriptblock]$ScriptBlock, [object[]]$ArgumentList = @())
-    $isLocal = (-not $Computer) -or (@('localhost', '.', '127.0.0.1', $env:COMPUTERNAME) -contains $Computer) -or ($Computer -like "$env:COMPUTERNAME.*")
-    if ($isLocal) { return (& $ScriptBlock @ArgumentList) }
-    $p = @{ ComputerName = $Computer; ScriptBlock = $ScriptBlock; ArgumentList = $ArgumentList; ErrorAction = 'Stop' }
-    if ($script:Tb.TargetCred) { $p.Credential = $script:Tb.TargetCred }
-    return (Invoke-Command @p | Select-Object -Property * -ExcludeProperty PSComputerName, RunspaceId, PSShowComputerName)
-}
-
 # \\server\share\sub -> server + local path on that server; a plain path -> current target.
 function Resolve-TbServerPath([string]$Path) {
     $Path = $Path.Trim().TrimEnd('\')

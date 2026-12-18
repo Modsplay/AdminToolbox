@@ -160,6 +160,8 @@ In an `Enter-PSSession` or ISE window, menus automatically switch to numbered mo
 
 **System** (on the target)
 - Summary (OS, uptime, pending reboot, hardware, disks), installed software, services (start/stop/restart and startup type), recent errors, reboot history, `gpupdate /force`, `gpresult`, and restart (you type the name to confirm).
+- **Schedule shutdown / restart** (from the Datto RMM component): on the target PC, a list of PCs, or every computer in an AD OU. You choose: in N minutes, today at a time, or a specific date and time, in each device's local time. It also takes a warning countdown with a message for logged-on users, and whether to force-close apps. If the warning should start soon, it starts the countdown now. Otherwise it creates a one-time SYSTEM task, *AdminToolbox - Scheduled Shutdown*. That task won't run late if the PC is off at the time, and it deletes itself a day later. Scheduling again replaces the earlier schedule.
+- **Show / Cancel scheduled shutdowns** cover both that task and the Datto RMM *Datto - Scheduled Shutdown* task. Cancel also aborts a countdown that's already running.
 
 **Toolbox**
 - Set the target computer and its credential, the AD credential and DC, reconnect AD, session info, view the change log, and switch between arrow-key and numbered menus.
