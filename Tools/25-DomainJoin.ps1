@@ -30,7 +30,8 @@ function New-TbSessionTempFile([string]$Name) {
 # A blob is base64 of an NDR-serialized ODJ_PROVISION_DATA: it starts with 01 10 08 00 CC CC CC CC
 # ("ARAIAMzMzM..." in base64) followed by a 4-byte length of the rest, so a missing start or end is detectable.
 function Get-TbOdjBlobInfo([string]$Text) {
-    $clean = ("$Text" -replace '\s', '').Trim([char]0)
+    # Drop the ----- BEGIN / END ----- marker lines the Provision step prints, then every line break / space.
+    $clean = (("$Text" -replace '(?m)^\s*-{3,}.*$', '') -replace '\s', '').Trim([char]0)
     $r = [pscustomobject]@{ Valid = $false; Reason = ''; Blob = $clean; Domain = ''; Machine = ''; DC = ''; Length = $clean.Length }
     if (-not $clean) { $r.Reason = 'Nothing was pasted.'; return $r }
     if ($clean -notmatch '^[A-Za-z0-9+/]+={0,2}$') { $r.Reason = 'It contains characters that are not part of a blob (only letters, digits, + / and = at the end).'; return $r }
@@ -67,6 +68,32 @@ function Get-TbOdjBlobInfo([string]$Text) {
     if ($dc) { $r.DC = $dc.TrimStart('\') }
     $r.Valid = $true
     return $r
+}
+
+# Reads a pasted blob that may span many lines (terminal wrap, BEGIN/END markers, e-mail / chat line breaks).
+# Read-Host only takes one line at a time, and the rest of a multi-line paste waits in the input buffer, so keep
+# reading until: the END marker, an empty line once something was pasted, or (without markers) the blob is complete.
+function Read-TbOdjBlobPaste {
+    Write-TbInfo 'Paste the blob now - one long line or many lines, BEGIN/END markers included or not.'
+    Write-TbInfo 'It is read until it is complete; if it seems stuck, press Enter on an empty line.'
+    $sb = New-Object System.Text.StringBuilder
+    $sawBegin = $false
+    for ($n = 0; $n -lt 500; $n++) {
+        $line = Read-Host ' '
+        if ($null -eq $line) { break }
+        $t = $line.Trim()
+        if ($t -eq '!') { Stop-TbCancelled }
+        if ($t -match '^-{3,}\s*BEGIN') { $sawBegin = $true; continue }
+        if ($t -match '^-{3,}\s*END') { break }
+        if (-not $t) { if ($sb.Length -gt 0) { break } else { continue } }
+        [void]$sb.AppendLine($t)
+        if (-not $sawBegin -and (Get-TbOdjBlobInfo $sb.ToString()).Valid) { break }
+    }
+    # Throw away anything left over from the paste (e.g. a trailing line break), so it can't answer the next
+    # question ("Apply the domain join now?") by accident.
+    Start-Sleep -Milliseconds 300
+    try { while ([Console]::KeyAvailable) { [void][Console]::ReadKey($true) } } catch { }
+    return $sb.ToString()
 }
 
 function New-TbOdjBlob {
@@ -133,12 +160,18 @@ function New-TbOdjBlob {
     Write-Host "  Domain: $domain  |  PC: $m  |  $where" -ForegroundColor Cyan
     Write-TbOk 'Blob copied to clipboard (cleared when you quit the toolbox).'
     Write-Host ''
-    Write-Host $blob -ForegroundColor Yellow
+    # Short fixed-width lines, so the terminal never word-wraps it. Copy from BEGIN to END (markers included is
+    # fine): the Apply step joins the lines back together and ignores the markers.
+    Write-Host "----- BEGIN ODJ BLOB ($m / $domain) -----" -ForegroundColor DarkGray
+    for ($i = 0; $i -lt $blob.Length; $i += 64) {
+        Write-Host $blob.Substring($i, [Math]::Min(64, $blob.Length - $i)) -ForegroundColor Yellow
+    }
+    Write-Host '----- END ODJ BLOB -----' -ForegroundColor DarkGray
     Write-Host ''
-    Write-TbInfo "If you copy it by hand: $($blob.Length) characters, starting '$($blob.Substring(0, 10))' and ending '$($blob.Substring($blob.Length - 10))'."
-    Write-TbInfo 'Safest is to paste it from the clipboard - the Apply step checks for a partial copy either way.'
+    Write-TbInfo "If you copy it by hand: select from BEGIN to END - the line breaks are fine. $($blob.Length) characters,"
+    Write-TbInfo "starting '$($blob.Substring(0, 10))' and ending '$($blob.Substring($blob.Length - 10))'. The Apply step joins the lines and checks it is complete."
     Write-TbInfo "On $m : run the toolbox > Domain Join > Apply offline domain join blob, then reboot."
-    $save = Read-TbInput -Prompt "Also save the blob to a file? Enter a full path ('-' / Enter = no)"
+    $save = Read-TbInput -Prompt "Also save the blob to a file (one clean line)? Enter a full path ('-' / Enter = no)"
     if ($save) {
         [IO.File]::WriteAllText($save, $blob, [Text.Encoding]::Unicode)
         Write-TbWarn "Saved to $save - it contains the machine account password; delete it after use."
@@ -163,7 +196,7 @@ function Install-TbOdjBlob {
     $info = $null
     $src = ''
     try {
-        $clip = Get-TbOdjBlobInfo (@(Get-Clipboard -ErrorAction Stop) -join '')
+        $clip = Get-TbOdjBlobInfo (@(Get-Clipboard -ErrorAction Stop) -join "`n")
         if ($clip.Valid) {
             Write-TbInfo "Found a domain join blob on the clipboard: $($clip.Machine) -> $($clip.Domain)"
             if (Read-TbConfirm 'Use it?' -DefaultYes) { $info = $clip; $src = 'Clipboard' }
@@ -176,8 +209,8 @@ function Install-TbOdjBlob {
         Write-TbTitle 'Apply offline domain join'
         $raw = ''
         switch ($src) {
-            'Clipboard' { $raw = (@(Get-Clipboard) -join '') }
-            'Paste it' { $raw = Read-TbInput -Prompt 'Paste ODJ blob' -Mandatory }
+            'Clipboard' { $raw = (@(Get-Clipboard) -join "`n") }
+            'Paste it' { $raw = Read-TbOdjBlobPaste }
             'File' {
                 $p = Read-TbInput -Prompt 'Path to blob file' -Mandatory -Validate { param($v) Test-Path -LiteralPath $v } -ValidateMessage 'File not found.'
                 $raw = Get-Content -LiteralPath $p -Raw
