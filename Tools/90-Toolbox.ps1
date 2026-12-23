@@ -92,7 +92,9 @@ function Show-TbLogView {
     $mine = Read-TbConfirm 'Only show my entries?' -DefaultYes
     $rows = @(Import-Csv -LiteralPath $file)
     if ($mine) { $rows = @($rows | Where-Object { $_.Tech -eq "$env:USERDOMAIN\$env:USERNAME" }) }
-    [array]::Reverse($rows)
+    $rev = @()
+    for ($i = $rows.Count - 1; $i -ge 0; $i--) { $rev += $rows[$i] }
+    $rows = $rev
     Show-TbResult -Title "Toolbox log $(Split-Path $file -Leaf)" -InputObject $rows -ExportName 'toolbox-log'
 }
 
