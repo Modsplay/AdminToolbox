@@ -612,10 +612,13 @@ function Find-TbLockoutSource($u) {
 # ---------------------------------------------------------------- new / clone / bulk
 
 function New-TbADUserInteractive {
+    param([string]$OU)
     $cfg = $script:Tb.Config.NewUser
     $id = Read-TbNewIdentity
+    $presetOU = $OU
     $ou = $cfg.DefaultOU
-    if (-not $ou -or -not (Read-TbConfirm "Create in $ou ?" -DefaultYes)) {
+    if ($presetOU) { $ou = $presetOU }
+    elseif (-not $ou -or -not (Read-TbConfirm "Create in $ou ?" -DefaultYes)) {
         $ou = Select-TbADOU -Title 'Create the user in which OU?'
         if (-not $ou) { Stop-TbCancelled }
         Write-TbTitle 'New user'

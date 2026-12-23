@@ -110,6 +110,11 @@ In an `Enter-PSSession` or ISE window, menus automatically switch to numbered mo
   - **Scheduled disables** lists both kinds across every writable DC, with each task's result, and can cancel them.
 - Reports: locked-out (bulk unlock), passwords expiring, stale accounts (bulk disable), disabled users, recently created users, password never expires.
 
+**Browse AD** (main menu, plus *AD Users* / *AD Groups*): walks the OU tree like ADUC. OUs and containers come first, then users, groups and computers, with disabled accounts flagged. Type to filter.
+- Enter opens a container or object: a user or group opens its normal page.
+- A **computer** opens its own page: use it as the toolbox target, show its **LAPS** password (Windows LAPS or legacy), groups, description, move, enable/disable, all properties.
+- **Actions for this OU:** new user / group / OU here, move objects to another OU, list everything below here (users, computers, groups or everything), export this level, OU properties (description, accidental-deletion protection, linked GPOs and block-inheritance).
+
 **AD Groups**
 - Group page: members (direct or recursive with enabled/last logon), add or remove users/groups/computers, copy members from another group, parent groups, edit description and managed-by.
 - Privileged group audit and empty groups.
@@ -161,6 +166,11 @@ In an `Enter-PSSession` or ISE window, menus automatically switch to numbered mo
 - `net use` for your own session.
 - Logged-on users, with log off or send a message.
 - IP config, port test, DNS lookup, DNS flush, SMB sessions, and open files (with force-close).
+- **Wi-Fi** (on the target, or a list or OU of PCs when adding):
+  - **Add a network:** WPA2-Personal, WPA2/WPA3 mixed, WPA3-Personal, open, or **WPA2-Enterprise** (PEAP-MSCHAPv2 with the Windows sign-in, optional RADIUS server validation). It can be hidden, auto-connect, and connect now. The profile is added for all users. The password is only in a temp file in `C:\Windows\Temp` for the moment it takes `netsh` to import it.
+  - **Nearby networks:** shows signal, security and band. Pick one to add it, with the security type filled in for you.
+  - **Saved networks:** connect, details (without the password), auto-connect on/off, remove.
+  - Needs a wireless adapter and the WLAN AutoConfig service. The `netsh` output is parsed for English Windows.
 
 **System** (on the target)
 - Summary (OS, uptime, pending reboot, hardware, disks), installed software, services (start/stop/restart and startup type), recent errors, reboot history, `gpupdate /force`, `gpresult`, and restart (you type the name to confirm).

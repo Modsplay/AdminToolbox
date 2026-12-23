@@ -381,6 +381,7 @@ function Start-AdminToolbox {
             if ($t.ADAvailable) {
                 $items += New-TbItem 'Find AD user...' 'quickuser'
                 $items += New-TbItem 'Find AD group...' 'quickgroup'
+                $items += New-TbItem 'Browse AD (OU tree)...' 'browse'
             }
             foreach ($c in $cats) {
                 $n = @($t.Actions | Where-Object { $_.Category -eq $c }).Count
@@ -398,6 +399,10 @@ function Start-AdminToolbox {
             if ($sel.Value -eq 'quickuser') {
                 Write-TbTitle 'Find AD user'
                 Invoke-TbSafely -Name 'Find user' -ScriptBlock { Show-TbADUserWorkspace }
+            }
+            elseif ($sel.Value -eq 'browse') {
+                Write-TbTitle 'Browse AD'
+                Invoke-TbSafely -Name 'Browse AD' -ScriptBlock { Show-TbADBrowser }
             }
             elseif ($sel.Value -eq 'quickgroup') {
                 Write-TbTitle 'Find AD group'
